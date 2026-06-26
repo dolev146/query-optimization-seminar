@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>הדגמה ויזואלית - NoSQL Indexing</title>
+  <style>
+    :root {
+      --bg: #f7f9fc;
+      --card: #ffffff;
+      --text: #122033;
+      --muted: #65758b;
+      --line: #d7e0ed;
+      --blue: #2563eb;
+      --green: #0f9f75;
+      --orange: #f59e0b;
+      --red: #dc2626;
+      --purple: #7c3aed;
+      --shadow: 0 18px 48px rgba(18, 32, 51, 0.10);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at top left, rgba(37, 99, 235, 0.10), transparent 30rem),
+        radial-gradient(circle at bottom right, rgba(15, 159, 117, 0.10), transparent 28rem),
+        var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    }
+    .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }
+    .wrap { width: min(1220px, calc(100vw - 32px)); margin: 0 auto; padding: 28px 0 36px; }
+    .top { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; margin-bottom: 18px; }
+    .card { background: rgba(255,255,255,0.92); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shadow); }
+    .hero { padding: 28px 30px; overflow: hidden; position: relative; }
+    .hero::after { content: ""; position: absolute; inset-inline-start: -90px; top: -90px; width: 230px; height: 230px; border-radius: 50%; background: rgba(37,99,235,0.08); }
+    .kicker { color: var(--blue); font-weight: 800; margin-bottom: 8px; position: relative; z-index: 1; }
+    h1 { margin: 0; font-size: clamp(2rem, 4.2vw, 4.7rem); line-height: 1.03; letter-spacing: -0.045em; position: relative; z-index: 1; }
+    .subtitle { margin: 18px 0 0; max-width: 76ch; color: var(--muted); font-size: 1.05rem; line-height: 1.65; position: relative; z-index: 1; }
+    .side { padding: 22px; display: flex; flex-direction: column; justify-content: space-between; gap: 18px; }
+    h2 { margin: 0 0 8px; font-size: 1.35rem; }
+    .side p { margin: 0; color: var(--muted); line-height: 1.65; }
+    .pill { display: inline-flex; align-items: center; border: 1px solid rgba(37,99,235,0.22); background: rgba(37,99,235,0.08); color: var(--blue); border-radius: 999px; padding: 6px 11px; font-size: 0.82rem; font-weight: 800; margin-bottom: 12px; }
+    .buttons { display: grid; gap: 9px; }
+    .mode-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .action-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    button { border: 1px solid var(--line); background: #fff; color: var(--text); border-radius: 14px; padding: 10px 12px; font-weight: 800; cursor: pointer; transition: 140ms ease; }
+    button:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(18,32,51,0.08); }
+    button.active { border-color: var(--blue); color: var(--blue); background: rgba(37,99,235,0.08); }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 16px 16px 0; }
+    .metric { border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px; background: #fff; min-height: 82px; }
+    .metric small { display: block; color: var(--muted); margin-bottom: 4px; }
+    .metric strong { font-size: 1.45rem; letter-spacing: -0.03em; }
+    .metric span { display: block; color: var(--muted); font-size: 0.78rem; margin-top: 3px; }
+    .viz-card { padding-bottom: 16px; }
+    canvas { display: block; width: calc(100% - 32px); height: min(64vh, 650px); min-height: 525px; margin: 14px 16px 0; border: 1px solid var(--line); border-radius: 20px; background: linear-gradient(180deg, #fff, #f8fbff); }
+    .bottom { display: grid; grid-template-columns: 0.96fr 1.04fr; gap: 18px; margin-top: 18px; }
+    .explain, .compare { padding: 22px; }
+    .explain { cursor: default; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+    .explain.paused-by-hover { border-color: rgba(37,99,235,0.55); box-shadow: 0 18px 52px rgba(37, 99, 235, 0.16); transform: translateY(-1px); }
+    .explain h3, .compare h3 { margin: 0 0 10px; }
+    .explain p { margin: 0; color: var(--muted); line-height: 1.8; font-size: 1.08rem; min-height: 6.2em; }
+    .pace-note { margin-top: 10px; color: var(--blue); font-weight: 800; font-size: 0.92rem; }
+    .explain.paused-by-hover .pace-note { color: var(--green); }
+    .takeaway { margin-top: 13px; background: #eef5ff; color: #173a66; border-radius: 16px; padding: 12px 14px; font-weight: 800; line-height: 1.55; }
+    .compare-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .mini { border: 1px solid var(--line); border-radius: 18px; padding: 14px; background: #fff; min-height: 166px; }
+    .mini strong { display: block; margin-bottom: 8px; }
+    .mini p { margin: 0; color: var(--muted); line-height: 1.55; font-size: 0.92rem; }
+    footer { color: var(--muted); text-align: center; margin-top: 16px; font-size: 0.9rem; }
+    @media (max-width: 930px) {
+      .top, .bottom { grid-template-columns: 1fr; }
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+      .compare-grid { grid-template-columns: 1fr; }
+      .mode-row { grid-template-columns: 1fr; }
+      canvas { min-height: 650px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <section class="top">
+      <div class="hero card">
+        <div class="kicker">דמו אינטראקטיבי מתוך ההרצאה על <span class="ltr">NoSQL</span>, חלוקה ואינדוקס</div>
+        <h1>אותה שאילתה, מסלול שונה לגמרי</h1>
+        <p class="subtitle">
+          הדמו מדגים רעיון מרכזי מההרצאה: במערכות מבוזרות, הביצועים לא תלויים רק בכמות הנתונים,
+          אלא בשאלה האם מפתח החלוקה והאינדקס מתאימים לצורת השאילתה. הנתונים כאן סינתטיים לגמרי ונועדו להמחשה בלבד.
+        </p>
+      </div>
+
+      <aside class="side card">
+        <div>
+          <div class="pill" id="modePill"><span class="ltr">Scatter / Gather</span></div>
+          <h2 id="modeTitle">בלי אינדקס מתאים</h2>
+          <p id="modeText">המערכת לא יודעת איפה נמצאות התוצאות, ולכן היא שולחת את השאילתה לכל השרתים וסורקת הרבה מסמכים.</p>
+        </div>
+        <div class="buttons">
+          <div class="mode-row">
+            <button class="active" data-mode="0">בלי אינדקס</button>
+            <button data-mode="1"><span class="ltr">Hilbert</span></button>
+            <button data-mode="2"><span class="ltr">R-tree</span></button>
+          </div>
+          <div class="action-row">
+            <button id="toggle">עצור אנימציה</button>
+            <button id="newData">צור נתונים חדשים</button>
+          </div>
+        </div>
+      </aside>
+    </section>
+
+    <section class="viz-card card">
+      <div class="metrics">
+        <div class="metric"><small>שרתים שנבדקו</small><strong id="mServers">8 / 8</strong><span>כמה shards משתתפים</span></div>
+        <div class="metric"><small>מסמכים שנסרקו</small><strong id="mDocs">180</strong><span>עלות חיפוש משוערת</span></div>
+        <div class="metric"><small>תעבורת רשת</small><strong id="mNet">גבוהה</strong><span>כמה הודעות עוברות</span></div>
+        <div class="metric"><small>עלות תחזוקת אינדקס</small><strong id="mCost">נמוכה</strong><span>מחיר בזמן כתיבה ועדכון</span></div>
+      </div>
+      <canvas id="canvas" width="1600" height="850"></canvas>
+    </section>
+
+    <section class="bottom">
+      <div class="explain card">
+        <h3>מה קורה באנימציה?</h3>
+        <p id="stepText">השאילתה מגיעה ל־coordinator. כרגע אין אינדקס שמצביע על אזור רלוונטי.</p>
+        <div class="pace-note">קצב מצגת: כל שלב נשאר על המסך בערך 7 שניות. להשהיה: לרחף עם העכבר על התיבה הזו.</div>
+        <div class="takeaway" id="takeaway">לקח: בלי אינדקס שמתאים לשאילתה, מסד מבוזר עלול להפוך לסריקה רחבה.</div>
+      </div>
+      <div class="compare card">
+        <h3>מה ההרצאה מלמדת דרך הדמו?</h3>
+        <div class="compare-grid">
+          <div class="mini"><strong>בלי אינדקס</strong><p>פשוט לכתיבה ולתחזוקה, אבל שאילתה שלא מתאימה למפתח הראשי עלולה להגיע לכל ה־shards.</p></div>
+          <div class="mini"><strong><span class="ltr">Hilbert</span></strong><p>ממפה מרחב דו־ממדי לערך חד־ממדי, כך שאפשר להשתמש בטווחים ובחלוקה רגילה של מסד הנתונים.</p></div>
+          <div class="mini"><strong><span class="ltr">R-tree</span></strong><p>משתמש במלבנים חוסמים כדי לדלג על אזורים שלא יכולים להכיל תשובות. זה ממחיש pruning.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <footer>אפשר ללחוץ בתוך אזור הנתונים כדי להזיז את מלבן השאילתה ולראות איך המספרים משתנים.</footer>
+  </div>
+
+  <script>
+    const $ = (sel) => document.querySelector(sel);
+    const canvas = $('#canvas');
+    const ctx = canvas.getContext('2d');
+    const buttons = [...document.querySelectorAll('[data-mode]')];
+    const explainBox = document.querySelector('.explain');
+
+    const ui = {
+      title: $('#modeTitle'), pill: $('#modePill'), text: $('#modeText'), step: $('#stepText'), takeaway: $('#takeaway'),
+      servers: $('#mServers'), docs: $('#mDocs'), net: $('#mNet'), cost: $('#mCost'), toggle: $('#toggle'), newData: $('#newData')
+    };
+
+    const C = {
+      text: '#122033', muted: '#65758b', line: '#d7e0ed', grid: '#e9eff7',
+      blue: '#2563eb', green: '#0f9f75', orange: '#f59e0b', red: '#dc2626', purple: '#7c3aed',
+      shard: ['#2563eb','#0f9f75','#f59e0b','#7c3aed','#0891b2','#db2777','#65a30d','#ea580c']
+    };
+
+    const ANIMATION_CYCLE_MS = 28000; // 4 steps x about 7 seconds. Hover over the explanation box to pause.
+    const PULSE_SPEED_MS = 1050;
+
+    const modes = [
+      {
+        title: 'בלי אינדקס מתאים', pill: 'Scatter / Gather', net: 'גבוהה', cost: 'נמוכה',
+        text: 'המערכת לא יודעת איפה נמצאות התוצאות, ולכן היא שולחת את השאילתה לכל השרתים וסורקת הרבה מסמכים.',
+        steps: [
+          'השאילתה מגיעה ל־coordinator. כרגע אין אינדקס שמצביע על אזור רלוונטי.',
+          'ה־coordinator משדר את השאילתה לכל ה־shards, גם לשרתים שאין בהם תוצאות.',
+          'כל shard סורק מסמכים מקומיים ומחזיר רק את המסמכים שנמצאים בתוך מלבן השאילתה.',
+          'התוצאות חוזרות, אבל שילמנו במחיר של הרבה רשת והרבה סריקה.'
+        ],
+        takeaway: 'לקח: בלי אינדקס שמתאים לשאילתה, מסד מבוזר עלול להפוך לסריקה רחבה.'
+      },
+      {
+        title: 'אינדקס Hilbert', pill: '2D to 1D locality', net: 'בינונית', cost: 'בינונית',
+        text: 'מיקום מרחבי מקבל ערך חד־ממדי ששומר קירבה באופן מקורב. השאילתה הופכת לטווחים, ורק חלק מהשרתים נבדקים.',
+        steps: [
+          'כל נקודה במרחב מקבלת ערך Hilbert. זה הופך מיקום דו־ממדי למפתח שניתן למיין.',
+          'מלבן השאילתה מתורגם למספר טווחים על הקו החד־ממדי.',
+          'רק shards שהטווחים שלהם חופפים לטווחי Hilbert מקבלים את השאילתה.',
+          'עדיין מבצעים סינון מדויק בסוף, כי המיפוי יכול להביא גם false positives.'
+        ],
+        takeaway: 'לקח: אינדקס טוב מצמצם את מרחב החיפוש לפני שמבצעים בדיקה מדויקת.'
+      },
+      {
+        title: 'R-tree מקומי', pill: 'Spatial pruning', net: 'נמוכה', cost: 'גבוהה',
+        text: 'האינדקס שומר מלבנים חוסמים. אם מלבן של אזור לא נחתך עם השאילתה, אפשר לדלג עליו בלי לסרוק אותו.',
+        steps: [
+          'האינדקס שומר מלבנים חוסמים עבור אזורים מקומיים במרחב.',
+          'משווים את מלבן השאילתה למלבנים החוסמים ומסמנים רק אזורים שנחתכים איתו.',
+          'רק העצים המקומיים הרלוונטיים נפתחים, ובתוכם ממשיכים לצמצם את החיפוש.',
+          'מקבלים פחות סריקות ופחות שרתים, אבל האינדקס דורש תחזוקה מורכבת יותר.'
+        ],
+        takeaway: 'לקח: R-tree ממחיש pruning — לא מחפשים באזורים שבוודאות לא יכולים להכיל תשובה.'
+      }
+    ];
+
+    let mode = 0;
+    let running = true;
+    let hoverPaused = false;
+    let seed = 42;
+    let docs = [];
+    let stats = null;
+    let query = { x: 0.36, y: 0.18, w: 0.27, h: 0.25 };
+    let clock = 0;
+    let last = performance.now();
+
+    function randFactory(a) {
+      return function() {
+        let t = a += 0x6D2B79F5;
+        t = Math.imul(t ^ t >>> 15, t | 1);
+        t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+    }
+    function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
+    function lerp(a,b,t){ return a + (b-a)*t; }
+    function ease(t){ t = clamp(t,0,1); return t*t*(3-2*t); }
+    function fmt(n){ return Math.round(n).toLocaleString('he-IL'); }
+
+    function rot(n, x, y, rx, ry) {
+      if (ry === 0) {
+        if (rx === 1) { x = n - 1 - x; y = n - 1 - y; }
+        const t = x; x = y; y = t;
+      }
+      return [x,y];
+    }
+    function xyToHilbert(n, x, y) {
+      let d = 0;
+      for (let s = n / 2; s > 0; s = Math.floor(s / 2)) {
+        const rx = (x & s) ? 1 : 0;
+        const ry = (y & s) ? 1 : 0;
+        d += s * s * ((3 * rx) ^ ry);
+        [x, y] = rot(s, x, y, rx, ry);
+      }
+      return d;
+    }
+    function hilbertToXY(n, d) {
+      let x = 0, y = 0;
+      for (let s = 1, t = d; s < n; s *= 2) {
+        const rx = 1 & Math.floor(t / 2);
+        const ry = 1 & (t ^ rx);
+        [x, y] = rot(s, x, y, rx, ry);
+        x += s * rx; y += s * ry; t = Math.floor(t / 4);
+      }
+      return [x, y];
+    }
+
+    function generate() {
+      const r = randFactory(seed);
+      docs = [];
+      const clusters = [
+        {x:.27,y:.24,sx:.16,sy:.12,n:50}, {x:.66,y:.34,sx:.17,sy:.13,n:48},
+        {x:.48,y:.72,sx:.21,sy:.15,n:52}, {x:.82,y:.78,sx:.11,sy:.10,n:30}
+      ];
+      let id = 0;
+      for (const c of clusters) {
+        for (let i=0; i<c.n; i++) {
+          const a = r() * Math.PI * 2, rr = Math.sqrt(r());
+          const x = clamp(c.x + Math.cos(a) * rr * c.sx + (r()-.5)*.045, .025, .975);
+          const y = clamp(c.y + Math.sin(a) * rr * c.sy + (r()-.5)*.045, .025, .975);
+          const gx = clamp(Math.floor(x*16),0,15), gy = clamp(Math.floor(y*16),0,15);
+          const h = xyToHilbert(16,gx,gy);
+          const rShard = clamp(Math.floor(x*4),0,3) + (y >= .5 ? 4 : 0);
+          docs.push({id, x, y, base:id%8, h, hShard:Math.min(7, Math.floor(h/32)), rShard, pulse:r()});
+          id++;
+        }
+      }
+      stats = calculate();
+      updateUI();
+    }
+
+    function hit(d){ return d.x >= query.x && d.x <= query.x + query.w && d.y >= query.y && d.y <= query.y + query.h; }
+    function intersects(a,b){ return !(a.x+a.w < b.x || b.x+b.w < a.x || a.y+a.h < b.y || b.y+b.h < a.y); }
+
+    function hilbertRanges() {
+      const vals = [], n = 16;
+      for (let gy=0; gy<n; gy++) for (let gx=0; gx<n; gx++) {
+        const cell = {x:gx/n, y:gy/n, w:1/n, h:1/n};
+        if (intersects(cell, query)) vals.push(xyToHilbert(n,gx,gy));
+      }
+      vals.sort((a,b)=>a-b);
+      const ranges = [];
+      for (const v of vals) {
+        const last = ranges[ranges.length-1];
+        if (!last || v > last[1] + 3) ranges.push([v,v]);
+        else last[1] = v;
+      }
+      return ranges;
+    }
+    function inRanges(v, ranges){ return ranges.some(r => v >= r[0] && v <= r[1]); }
+    function rBoxes() {
+      const out = [];
+      for (let row=0; row<2; row++) for (let col=0; col<4; col++) out.push({x:col*.25+.012, y:row*.5+.018, w:.226, h:.462});
+      return out;
+    }
+
+    function calculate() {
+      const hits = docs.filter(hit).length;
+      const hr = hilbertRanges();
+      const hActive = new Set();
+      for (let s=0; s<8; s++) if (hr.some(r => r[1] >= s*32 && r[0] <= s*32+31)) hActive.add(s);
+      const hScanned = docs.filter(d => inRanges(d.h, hr)).length;
+      const boxes = rBoxes();
+      const rActive = new Set();
+      boxes.forEach((b,i)=>{ if (intersects(b, query)) rActive.add(i); });
+      const rScanned = docs.filter(d => rActive.has(d.rShard)).length;
+      return {
+        hits,
+        base: { active:new Set([0,1,2,3,4,5,6,7]), scanned:docs.length },
+        hilbert: { active:hActive, scanned:Math.max(hits,hScanned), ranges:hr },
+        rtree: { active:rActive, scanned:Math.max(hits,rScanned), boxes }
+      };
+    }
+
+    function currentStats(){ return mode === 0 ? stats.base : mode === 1 ? stats.hilbert : stats.rtree; }
+    function updateUI() {
+      const m = modes[mode], s = currentStats();
+      ui.title.textContent = m.title;
+      ui.pill.textContent = m.pill;
+      ui.text.textContent = m.text;
+      ui.takeaway.textContent = m.takeaway;
+      ui.servers.textContent = `${s.active.size} / 8`;
+      ui.docs.textContent = fmt(s.scanned);
+      ui.net.textContent = m.net;
+      ui.cost.textContent = m.cost;
+      buttons.forEach(b => b.classList.toggle('active', Number(b.dataset.mode) === mode));
+    }
+
+    function resize(){
+      const dpr = window.devicePixelRatio || 1;
+      const r = canvas.getBoundingClientRect();
+      canvas.width = Math.round(r.width * dpr);
+      canvas.height = Math.round(r.height * dpr);
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+    }
+    function layout(){
+      const w = canvas.clientWidth, h = canvas.clientHeight, pad = 32;
+      const netW = Math.max(330, Math.min(430, w*.34));
+      const field = {x:pad, y:52, w:w-netW-pad*3, h:h-168};
+      const net = {x:field.x+field.w+pad, y:52, w:netW, h:field.h};
+      const bar = {x:field.x, y:field.y+field.h+38, w:field.w, h:58};
+      return {w,h,field,net,bar};
+    }
+    function sx(F,x){ return F.x+x*F.w; }
+    function sy(F,y){ return F.y+y*F.h; }
+
+    function draw(now){
+      const dt = now - last; last = now;
+      if (running && !hoverPaused) clock += dt;
+      const L = layout();
+      const phase = (clock % ANIMATION_CYCLE_MS) / ANIMATION_CYCLE_MS;
+      const step = Math.min(3, Math.floor(phase*4));
+      ui.step.textContent = modes[mode].steps[step];
+      ctx.clearRect(0,0,L.w,L.h);
+      label('מרחב הנתונים', L.field.x, L.field.y-22, 15, C.text, 'right', 850);
+      label('שרתים מבוזרים', L.net.x+L.net.w, L.net.y-22, 15, C.text, 'right', 850);
+      drawField(L, phase, step);
+      drawNetwork(L, phase, step);
+      drawBar(L);
+      requestAnimationFrame(draw);
+    }
+
+    function drawField(L, phase, step){
+      const F = L.field;
+      round(F.x,F.y,F.w,F.h,18,'#fbfdff',C.line);
+      grid(F);
+      if (mode === 1) drawHilbert(F);
+      if (mode === 2) drawRtree(F);
+      drawDocs(F, step);
+      drawQuery(F);
+      if (step === 0) {
+        const q = {x:sx(F,query.x+query.w/2), y:sy(F,query.y+query.h/2)};
+        const router = routerPoint(L);
+        arrow(q.x,q.y,router.x,router.y,C.blue,.9,(phase*4)%1,'query');
+      }
+    }
+    function grid(F){
+      ctx.save(); ctx.strokeStyle=C.grid; ctx.lineWidth=1;
+      for(let i=1;i<8;i++){ const x=F.x+F.w*i/8, y=F.y+F.h*i/8; line(x,F.y,x,F.y+F.h); line(F.x,y,F.x+F.w,y); }
+      ctx.restore();
+    }
+    function drawDocs(F, step){
+      const active = currentStats().active;
+      for (const d of docs) {
+        const shard = mode===0 ? d.base : mode===1 ? d.hShard : d.rShard;
+        const activeDoc = active.has(shard);
+        const isHit = hit(d);
+        const pulse = .5 + .5*Math.sin(clock/PULSE_SPEED_MS + d.pulse*12);
+        ctx.save();
+        ctx.globalAlpha = isHit ? 1 : activeDoc ? .76 : .20;
+        ctx.fillStyle = isHit ? C.red : C.shard[shard];
+        ctx.beginPath();
+        ctx.arc(sx(F,d.x), sy(F,d.y), isHit ? 5.8 : 3.4 + (step===2 && activeDoc ? pulse*1.8 : 0), 0, Math.PI*2);
+        ctx.fill();
+        ctx.lineWidth = isHit ? 2 : 1;
+        ctx.strokeStyle = '#fff'; ctx.stroke();
+        ctx.restore();
+      }
+    }
+    function drawQuery(F){
+      const x=sx(F,query.x), y=sy(F,query.y), w=query.w*F.w, h=query.h*F.h;
+      ctx.save(); ctx.fillStyle='rgba(220,38,38,.08)'; ctx.strokeStyle=C.red; ctx.lineWidth=3; ctx.setLineDash([10,8]);
+      ctx.fillRect(x,y,w,h); ctx.strokeRect(x,y,w,h); ctx.setLineDash([]);
+      label('שאילתה', x+w-10, y+24, 14, C.red, 'right', 850);
+      label('לחץ כדי להזיז', x+w-10, y+44, 12, C.muted, 'right', 650);
+      ctx.restore();
+    }
+    function drawHilbert(F){
+      const pts=[], n=16;
+      for(let d=0; d<256; d++){ const [gx,gy]=hilbertToXY(n,d); pts.push({x:sx(F,(gx+.5)/n), y:sy(F,(gy+.5)/n)}); }
+      ctx.save(); ctx.strokeStyle='rgba(37,99,235,.22)'; ctx.lineWidth=1.4; ctx.beginPath();
+      pts.forEach((p,i)=> i ? ctx.lineTo(p.x,p.y) : ctx.moveTo(p.x,p.y)); ctx.stroke();
+      ctx.strokeStyle='rgba(37,99,235,.85)'; ctx.lineWidth=4;
+      stats.hilbert.ranges.forEach(r => { ctx.beginPath(); for(let d=r[0]; d<=r[1]; d++){ const p=pts[d]; if(!p) continue; d===r[0] ? ctx.moveTo(p.x,p.y) : ctx.lineTo(p.x,p.y); } ctx.stroke(); });
+      label('עקומת Hilbert: קירבה במרחב הופכת לטווחים', F.x+F.w-15, F.y+F.h-18, 13, C.blue, 'right', 800);
+      ctx.restore();
+    }
+    function drawRtree(F){
+      const active = stats.rtree.active;
+      stats.rtree.boxes.forEach((b,i)=>{
+        const x=sx(F,b.x), y=sy(F,b.y), w=b.w*F.w, h=b.h*F.h, a=active.has(i);
+        ctx.save(); ctx.globalAlpha = a ? 1 : .45; ctx.setLineDash(a ? [] : [7,7]);
+        round(x,y,w,h,12,a?'rgba(15,159,117,.08)':'rgba(101,117,139,.04)',a?C.green:C.line, a?3:2);
+        ctx.setLineDash([]); label(`MBR ${i+1}`, x+w-10, y+22, 12, a?C.green:C.muted, 'right', 800, 'ltr');
+        ctx.restore();
+      });
+      label('אזורים שלא נחתכים עם השאילתה נפסלים מוקדם', F.x+F.w-15, F.y+F.h-18, 13, C.green, 'right', 800);
+    }
+
+    function routerPoint(L){ return {x:L.net.x+L.net.w/2, y:L.net.y+65}; }
+    function shardRects(L){
+      const out=[], N=L.net, gap=10, cols=4, rows=2, w=(N.w-42-gap*3)/4, h=74;
+      for(let r=0;r<rows;r++) for(let c=0;c<cols;c++) out.push({x:N.x+21+c*(w+gap), y:N.y+150+r*(h+gap), w, h});
+      return out;
+    }
+    function drawNetwork(L, phase, step){
+      const N=L.net; round(N.x,N.y,N.w,N.h,18,'#fbfdff',C.line);
+      const router=routerPoint(L), active=currentStats().active;
+      round(router.x-92,router.y-32,184,64,17,'#fff',C.blue,2);
+      label('Coordinator', router.x, router.y-5, 15, C.blue, 'center', 850, 'ltr');
+      label('מתאם השאילתה', router.x, router.y+18, 12, C.muted, 'center', 650);
+      const shards=shardRects(L);
+      shards.forEach((s,i)=>{
+        const a=active.has(i);
+        round(s.x,s.y,s.w,s.h,15,a?'#fff':'#f5f8fc',a?C.shard[i]:C.line, a?2:1.2);
+        ctx.save(); ctx.globalAlpha=a?1:.55;
+        label(`Shard ${i}`, s.x+s.w/2, s.y+24, 13, C.shard[i], 'center', 850, 'ltr');
+        label(a?'נבדק':'מדולג', s.x+s.w/2, s.y+47, 12, a?C.text:C.muted, 'center', 700);
+        ctx.restore();
+      });
+      shards.forEach((s,i)=>{
+        const a=active.has(i); const x=s.x+s.w/2, y=s.y-4;
+        if (step===1 || step===2) arrow(router.x,router.y+34,x,y,a?C.shard[i]:C.line,a?.86:.20,(phase*4+i*.08)%1,a?'query':'');
+        if (step===3 && a) arrow(x,y,router.x,router.y+34,C.green,.9,(phase*4+i*.08)%1,'result');
+      });
+      round(N.x+20,N.y+N.h-72,N.w-40,52,16,'#fff',C.line);
+      label(`${active.size} מתוך 8 שרתים משתתפים`, N.x+N.w-34, N.y+N.h-50, 13, C.text, 'right', 850);
+      label(`תוצאות אמיתיות בתוך המלבן: ${stats.hits}`, N.x+N.w-34, N.y+N.h-29, 12, C.muted, 'right', 650);
+    }
+
+    function drawBar(L){
+      const B=L.bar; round(B.x,B.y,B.w,B.h,16,'#fff',C.line);
+      label(mode===1?'Hilbert index range':'כמה מהמרחב נסרק?', B.x+B.w-14, B.y+21, 13, C.text, 'right', 850, mode===1?'ltr':'rtl');
+      const x0=B.x+20, y=B.y+39, w=B.w-40;
+      ctx.save(); ctx.lineWidth=11; ctx.lineCap='round'; ctx.strokeStyle='#e9eff7'; line(x0,y,x0+w,y);
+      for(let i=0;i<8;i++){ ctx.strokeStyle=C.shard[i]+'66'; line(x0+w*i/8,y,x0+w*(i+1)/8,y); }
+      ctx.lineWidth=13;
+      if(mode===1){ ctx.strokeStyle=C.blue; stats.hilbert.ranges.forEach(r=>line(x0+w*r[0]/255,y,Math.max(x0+w*r[1]/255,x0+w*r[0]/255+3),y)); }
+      else { const ratio = mode===0 ? 1 : currentStats().active.size/8; ctx.strokeStyle = mode===0 ? C.red : C.green; line(x0,y,x0+w*ratio,y); }
+      ctx.restore();
+    }
+
+    function arrow(x1,y1,x2,y2,color,alpha,t,labelText){
+      ctx.save(); ctx.globalAlpha=alpha; ctx.strokeStyle=color; ctx.fillStyle=color; ctx.lineWidth=2.2;
+      const mx=(x1+x2)/2, my=(y1+y2)/2-24;
+      ctx.beginPath(); ctx.moveTo(x1,y1); ctx.quadraticCurveTo(mx,my,x2,y2); ctx.stroke();
+      const p=ease(t), x=(1-p)*(1-p)*x1+2*(1-p)*p*mx+p*p*x2, y=(1-p)*(1-p)*y1+2*(1-p)*p*my+p*p*y2;
+      ctx.beginPath(); ctx.arc(x,y,5,0,Math.PI*2); ctx.fill();
+      if(labelText){ label(labelText,x,y-12,10,color,'center',850,'ltr'); }
+      ctx.restore();
+    }
+    function round(x,y,w,h,r,fill,stroke,lw=1.4){
+      ctx.save(); ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath();
+      if(fill){ ctx.fillStyle=fill; ctx.fill(); } if(stroke){ ctx.strokeStyle=stroke; ctx.lineWidth=lw; ctx.stroke(); } ctx.restore();
+    }
+    function line(x1,y1,x2,y2){ ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke(); }
+    function label(text,x,y,size,color,align='right',weight=700,dir='rtl'){
+      ctx.save(); ctx.font=`${weight} ${size}px system-ui, Arial`; ctx.fillStyle=color; ctx.textAlign=align; ctx.textBaseline='middle'; ctx.direction=dir; ctx.fillText(text,x,y); ctx.restore();
+    }
+
+    function pointFromEvent(e){
+      const rect=canvas.getBoundingClientRect(), L=layout(), F=L.field;
+      const x=e.clientX-rect.left, y=e.clientY-rect.top;
+      if(x<F.x || x>F.x+F.w || y<F.y || y>F.y+F.h) return null;
+      return {x:(x-F.x)/F.w, y:(y-F.y)/F.h};
+    }
+    if (explainBox) {
+      explainBox.addEventListener('mouseenter', () => {
+        hoverPaused = true;
+        explainBox.classList.add('paused-by-hover');
+      });
+      explainBox.addEventListener('mouseleave', () => {
+        hoverPaused = false;
+        explainBox.classList.remove('paused-by-hover');
+      });
+    }
+
+    canvas.addEventListener('click', e => {
+      const p=pointFromEvent(e); if(!p) return;
+      query.x=clamp(p.x-query.w/2,.02,.98-query.w); query.y=clamp(p.y-query.h/2,.02,.98-query.h);
+      stats=calculate(); updateUI();
+    });
+    canvas.addEventListener('mousemove', e => { canvas.style.cursor = pointFromEvent(e) ? 'crosshair' : 'default'; });
+    buttons.forEach(b => b.addEventListener('click', () => { mode=Number(b.dataset.mode); clock=0; updateUI(); }));
+    ui.toggle.addEventListener('click', () => { running=!running; ui.toggle.textContent = running ? 'עצור אנימציה' : 'הפעל אנימציה'; });
+    ui.newData.addEventListener('click', () => { seed += 31; generate(); clock=0; });
+    window.addEventListener('resize', () => { resize(); stats=calculate(); updateUI(); });
+
+    resize();
+    generate();
+    requestAnimationFrame(draw);
+  </script>
+</body>
+</html>
